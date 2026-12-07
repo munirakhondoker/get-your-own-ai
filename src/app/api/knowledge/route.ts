@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import type { KnowledgeSourceType } from "@/types/database";
+
+const VALID_SOURCE_TYPES = new Set<KnowledgeSourceType>([
+  "text",
+  "pdf",
+  "image",
+  "doc",
+]);
 
 export async function GET() {
   try {
@@ -47,10 +55,25 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       title?: unknown;
       content?: unknown;
+      is_public?: unknown;
+      source_type?: unknown;
+      file_name?: unknown;
     };
 
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const content = typeof body.content === "string" ? body.content.trim() : "";
+    const isPublic = typeof body.is_public === "boolean" ? body.is_public : false;
+    const rawSourceType =
+      typeof body.source_type === "string" ? body.source_type : "text";
+    const sourceType: KnowledgeSourceType = VALID_SOURCE_TYPES.has(
+      rawSourceType as KnowledgeSourceType
+    )
+      ? (rawSourceType as KnowledgeSourceType)
+      : "text";
+    const fileName =
+      typeof body.file_name === "string" && body.file_name.trim()
+        ? body.file_name.trim().slice(0, 200)
+        : null;
 
     if (!title || title.length > 200) {
       return NextResponse.json(
@@ -72,6 +95,10 @@ export async function POST(request: Request) {
         user_id: user.id,
         title,
         content,
+        is_public: isPublic,
+        source_type: sourceType,
+        file_name: fileName,
+        owner_email: user.email ?? null,
       })
       .select()
       .single();

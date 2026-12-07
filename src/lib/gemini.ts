@@ -1,95 +1,53 @@
 import { GoogleGenAI } from "@google/genai";
-import type { ChatMessage, KnowledgeItem } from "@/types/database";
+import { DEFAULT_MODEL_ID } from "@/lib/ai/models";
 
-const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const MAX_KNOWLEDGE_CHARS = 80000;
+export { generateGroundedReply } from "@/lib/ai/providers";
 
-function formatKnowledgeContext(items: KnowledgeItem[]): string {
-  let remaining = MAX_KNOWLEDGE_CHARS;
-  const blocks: string[] = [];
-
-  for (const item of items) {
-    const block = `[Note: ${item.title}]\n${item.content.trim()}`;
-    if (block.length <= remaining) {
-      blocks.push(block);
-      remaining -= block.length + 2;
-    } else if (remaining > 200) {
-      blocks.push(`${block.slice(0, remaining)}...`);
-      break;
-    } else {
-      break;
-    }
-  }
-
-  return blocks.join("\n\n---\n\n");
-}
-
-function buildSystemInstruction(
-  botName: string,
-  knowledgeItems: KnowledgeItem[]
-): string {
-  const formattedKnowledge = formatKnowledgeContext(knowledgeItems);
-
-  return [
-    `You are "${botName}", a private personal AI assistant built inside GET YOUR OWN AI.`,
-    "",
-    "STRICT GROUNDING RULES:",
-    "1. Answer the user's question ONLY using facts explicitly stated in the SAVED KNOWLEDGE section below.",
-    "2. Do NOT use outside general knowledge, do NOT guess, and do NOT invent or infer unstated facts.",
-    "3. If the answer is not present in the SAVED KNOWLEDGE section, reply clearly and honestly that this information is not in the user's saved knowledge yet, and invite them to add it in their Knowledge Library.",
-    "4. Keep answers clear, direct, and concise. Avoid filler, buzzwords, or robotic disclaimers when the answer is clearly in the notes.",
-    "5. Give the answer directly and naturally. Do NOT mention note titles, phrases like 'from your note', or where the information came from unless the user specifically asks.",
-    "",
-    "SAVED KNOWLEDGE:",
-    formattedKnowledge,
-  ].join("\n");
-}
-
-export async function generateGroundedReply(params: {
-  botName: string;
-  knowledgeItems: KnowledgeItem[];
-  history: Pick<ChatMessage, "role" | "content">[];
-  question: string;
+export async function extractTextFromFileWithGemini(params: {
+  buffer: Buffer;
+  mimeType: string;
+  fileName: string;
 }): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error(
-      "GEMINI_API_KEY is not configured. Add it to .env.local to enable AI replies."
+      "GEMINI_API_KEY is required to extract text from PDFs and images."
     );
   }
 
   const ai = new GoogleGenAI({ apiKey });
-  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
-  const systemInstruction = buildSystemInstruction(
-    params.botName,
-    params.knowledgeItems
-  );
+  const isImage = params.mimeType.startsWith("image/");
 
-  const recentHistory = params.history.slice(-12).map((msg) => ({
-    role: msg.role === "assistant" ? "model" : "user",
-    parts: [{ text: msg.content }],
-  }));
-
-  const contents = [
-    ...recentHistory,
-    {
-      role: "user",
-      parts: [{ text: params.question }],
-    },
-  ];
+  const prompt = isImage
+    ? "Extract all readable text from this image verbatim. If the image also contains diagrams, labels, tables, or key visual facts that have no text, briefly list those factual details below the extracted text. Return plain text only, with no markdown code fences or introductory chatter."
+    : "Extract all readable text and factual content from this PDF document cleanly and accurately. Preserve headings, lists, and key table data in plain readable text. Return plain text only, with no markdown code fences or introductory chatter.";
 
   const response = await ai.models.generateContent({
-    model,
-    contents,
+    model: DEFAULT_MODEL_ID,
+    contents: [
+      {
+        role: "user",
+        parts: [
+          {
+            inlineData: {
+              mimeType: params.mimeType,
+              data: params.buffer.toString("base64"),
+            },
+          },
+          { text: prompt },
+        ],
+      },
+    ],
     config: {
-      systemInstruction,
-      temperature: 0.2,
+      temperature: 0.1,
     },
   });
 
   const text = response.text?.trim();
   if (!text) {
-    return "I could not generate a response right now. Please try asking again.";
+    throw new Error(
+      `Could not extract readable content from "${params.fileName}".`
+    );
   }
 
   return text;

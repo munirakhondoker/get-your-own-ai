@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { ChatInterface } from "@/components/ChatInterface";
+import { DEFAULT_MODEL_ID, getAvailableModels } from "@/lib/ai/models";
 import type { ChatMessage } from "@/types/database";
 
 export default async function ChatPage() {
@@ -25,7 +26,7 @@ export default async function ChatPage() {
       .order("created_at", { ascending: true }),
     supabase
       .from("bot_profiles")
-      .select("bot_name")
+      .select("bot_name, selected_model")
       .eq("user_id", user.id)
       .maybeSingle(),
     supabase
@@ -36,12 +37,17 @@ export default async function ChatPage() {
 
   const initialMessages = (messagesRes.data ?? []) as ChatMessage[];
   const initialBotName = profileRes.data?.bot_name ?? "My Personal AI";
+  const initialSelectedModel =
+    profileRes.data?.selected_model ?? DEFAULT_MODEL_ID;
   const knowledgeCount = knowledgeCountRes.count ?? 0;
+  const availableModels = getAvailableModels();
 
   return (
     <ChatInterface
       initialMessages={initialMessages}
       initialBotName={initialBotName}
+      initialSelectedModel={initialSelectedModel}
+      availableModels={availableModels}
       knowledgeCount={knowledgeCount}
     />
   );

@@ -4,6 +4,7 @@ import { DashboardNav } from "@/components/DashboardNav";
 import { FloatingChatWidget } from "@/components/FloatingChatWidget";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import { isUserAdmin } from "@/lib/auth/admin";
 
 export default async function DashboardLayout({
   children,
@@ -46,9 +47,11 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
+  const isAdmin = await isUserAdmin(supabase, user.email);
+
   return (
     <div className="flex min-h-screen flex-col bg-paper md:flex-row">
-      <DashboardNav userEmail={user.email ?? "Signed in"} />
+      <DashboardNav userEmail={user.email ?? "Signed in"} isAdmin={isAdmin} />
       <main className="min-w-0 flex-1 px-5 py-7 sm:px-8 md:px-10 md:py-9 lg:px-12">
         <div className="max-w-5xl">{children}</div>
       </main>

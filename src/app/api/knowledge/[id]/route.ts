@@ -20,28 +20,58 @@ export async function PATCH(
     const body = (await request.json()) as {
       title?: unknown;
       content?: unknown;
+      is_public?: unknown;
     };
 
-    const title = typeof body.title === "string" ? body.title.trim() : "";
-    const content = typeof body.content === "string" ? body.content.trim() : "";
+    const updates: Record<string, unknown> = {
+      owner_email: user.email ?? null,
+    };
 
-    if (!title || title.length > 200) {
-      return NextResponse.json(
-        { error: "Title is required and must be 200 characters or fewer." },
-        { status: 400 }
-      );
+    if (body.title !== undefined) {
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      if (!title || title.length > 200) {
+        return NextResponse.json(
+          { error: "Title is required and must be 200 characters or fewer." },
+          { status: 400 }
+        );
+      }
+      updates.title = title;
     }
 
-    if (!content || content.length > 20000) {
+    if (body.content !== undefined) {
+      const content =
+        typeof body.content === "string" ? body.content.trim() : "";
+      if (!content || content.length > 20000) {
+        return NextResponse.json(
+          {
+            error: "Content is required and must be 20,000 characters or fewer.",
+          },
+          { status: 400 }
+        );
+      }
+      updates.content = content;
+    }
+
+    if (body.is_public !== undefined) {
+      if (typeof body.is_public !== "boolean") {
+        return NextResponse.json(
+          { error: "is_public must be a boolean." },
+          { status: 400 }
+        );
+      }
+      updates.is_public = body.is_public;
+    }
+
+    if (Object.keys(updates).length === 1) {
       return NextResponse.json(
-        { error: "Content is required and must be 20,000 characters or fewer." },
+        { error: "No valid fields provided to update." },
         { status: 400 }
       );
     }
 
     const { data, error } = await supabase
       .from("knowledge_items")
-      .update({ title, content })
+      .update(updates)
       .eq("id", id)
       .eq("user_id", user.id)
       .select()

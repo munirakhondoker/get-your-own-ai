@@ -11,6 +11,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUp, Maximize2, MessageSquare, X } from "lucide-react";
 import type { ChatMessage } from "@/types/database";
+import type { AvailableAIModel } from "@/lib/ai/models";
 
 export function FloatingChatWidget() {
   const pathname = usePathname();
@@ -18,6 +19,10 @@ export function FloatingChatWidget() {
   const [loading, setLoading] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
   const [botName, setBotName] = useState("My Personal AI");
+  const [selectedModel, setSelectedModel] = useState("gemini-3.5-flash-lite");
+  const [availableModels, setAvailableModels] = useState<AvailableAIModel[]>(
+    []
+  );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -40,6 +45,8 @@ export function FloatingChatWidget() {
         const data = (await res.json()) as {
           messages?: ChatMessage[];
           botName?: string;
+          selectedModel?: string;
+          availableModels?: AvailableAIModel[];
           error?: string;
         };
         if (cancelled) return;
@@ -49,6 +56,8 @@ export function FloatingChatWidget() {
         }
         setMessages(data.messages ?? []);
         if (data.botName) setBotName(data.botName);
+        if (data.selectedModel) setSelectedModel(data.selectedModel);
+        if (data.availableModels) setAvailableModels(data.availableModels);
         setLoadedOnce(true);
       } catch {
         if (!cancelled) {
@@ -97,7 +106,7 @@ export function FloatingChatWidget() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: question }),
+        body: JSON.stringify({ message: question, modelId: selectedModel }),
       });
 
       const data = (await response.json()) as {
@@ -161,9 +170,17 @@ export function FloatingChatWidget() {
               >
                 {botInitial}
               </div>
-              <p className="truncate font-editorial text-base font-medium text-ink">
-                {botName}
-              </p>
+              <div className="min-w-0">
+                <p className="truncate font-editorial text-base font-medium leading-tight text-ink">
+                  {botName}
+                </p>
+                {availableModels.length > 0 && (
+                  <p className="truncate text-[11px] text-ink-subtle">
+                    {availableModels.find((m) => m.id === selectedModel)?.label ??
+                      selectedModel}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-1">

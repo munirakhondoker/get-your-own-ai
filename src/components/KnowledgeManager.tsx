@@ -1,8 +1,19 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
-import type { KnowledgeItem } from "@/types/database";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  FileText,
+  Globe,
+  Image as ImageIcon,
+  Lock,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import type { KnowledgeItem, KnowledgeSourceType } from "@/types/database";
 
 interface KnowledgeManagerProps {
   initialItems: KnowledgeItem[];
@@ -26,19 +37,41 @@ function countWords(text: string): number {
   return trimmed.split(/\s+/).length;
 }
 
+function sourceLabel(type: KnowledgeSourceType | undefined): string {
+  switch (type) {
+    case "pdf":
+      return "PDF";
+    case "image":
+      return "Image";
+    case "doc":
+      return "Document";
+    default:
+      return "Text";
+  }
+}
+
 export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
   const [items, setItems] = useState<KnowledgeItem[]>(initialItems);
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalTab, setModalTab] = useState<"text" | "upload">("text");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [isPublic, setIsPublic] = useState(false);
+  const [sourceType, setSourceType] = useState<KnowledgeSourceType>("text");
+  const [fileName, setFileName] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [extractNotice, setExtractNotice] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -56,23 +89,34 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
     if (!needle) return true;
     return (
       item.title.toLowerCase().includes(needle) ||
-      item.content.toLowerCase().includes(needle)
+      item.content.toLowerCase().includes(needle) ||
+      (item.file_name?.toLowerCase().includes(needle) ?? false)
     );
   });
 
   function openAddModal() {
     setEditingId(null);
+    setModalTab("text");
     setTitle("");
     setContent("");
+    setIsPublic(false);
+    setSourceType("text");
+    setFileName(null);
     setModalError(null);
+    setExtractNotice(null);
     setModalOpen(true);
   }
 
   function openEditModal(item: KnowledgeItem) {
     setEditingId(item.id);
+    setModalTab("text");
     setTitle(item.title);
     setContent(item.content);
+    setIsPublic(Boolean(item.is_public));
+    setSourceType(item.source_type ?? "text");
+    setFileName(item.file_name ?? null);
     setModalError(null);
+    setExtractNotice(null);
     setModalOpen(true);
   }
 
@@ -81,7 +125,62 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
     setEditingId(null);
     setTitle("");
     setContent("");
+    setIsPublic(false);
+    setSourceType("text");
+    setFileName(null);
     setModalError(null);
+    setExtractNotice(null);
+  }
+
+  async function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setModalError(null);
+    setExtractNotice(null);
+    setExtracting(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetch("/api/knowledge/extract", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = (await response.json()) as {
+        suggestedTitle?: string;
+        content?: string;
+        sourceType?: KnowledgeSourceType;
+        fileName?: string;
+        truncated?: boolean;
+        error?: string;
+      };
+
+      if (!response.ok || !data.content) {
+        setModalError(data.error ?? "Could not extract text from this file.");
+        return;
+      }
+
+      setTitle((prev) => prev.trim() || data.suggestedTitle || file.name);
+      setContent(data.content);
+      setSourceType(data.sourceType ?? "doc");
+      setFileName(data.fileName ?? file.name);
+      setExtractNotice(
+        data.truncated
+          ? `Extracted text from ${data.fileName ?? file.name} (trimmed to 20,000 characters). Review and click Save knowledge.`
+          : `Extracted text from ${data.fileName ?? file.name}. Review or edit below, then click Save knowledge.`
+      );
+      setModalTab("text");
+    } catch {
+      setModalError("Network error while extracting file. Please try again.");
+    } finally {
+      setExtracting(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -105,13 +204,24 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
         : "/api/knowledge";
       const method = editingId ? "PATCH" : "POST";
 
+      const payload = editingId
+        ? {
+            title: trimmedTitle,
+            content: trimmedContent,
+            is_public: isPublic,
+          }
+        : {
+            title: trimmedTitle,
+            content: trimmedContent,
+            is_public: isPublic,
+            source_type: sourceType,
+            file_name: fileName,
+          };
+
       const response = await fetch(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: trimmedTitle,
-          content: trimmedContent,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = (await response.json()) as {
@@ -139,6 +249,44 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
       setModalError("Network error while saving. Please try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleToggleVisibility(item: KnowledgeItem) {
+    setError(null);
+    setStatusMessage(null);
+    setTogglingId(item.id);
+    const nextPublic = !item.is_public;
+
+    try {
+      const response = await fetch(`/api/knowledge/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_public: nextPublic }),
+      });
+
+      const data = (await response.json()) as {
+        item?: KnowledgeItem;
+        error?: string;
+      };
+
+      if (!response.ok || !data.item) {
+        setError(data.error ?? "Could not update visibility.");
+        return;
+      }
+
+      setItems((prev) =>
+        prev.map((entry) => (entry.id === item.id ? data.item! : entry))
+      );
+      setStatusMessage(
+        nextPublic
+          ? `"${item.title}" is now public (visible to admins).`
+          : `"${item.title}" is now private.`
+      );
+    } catch {
+      setError("Network error while updating visibility.");
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -177,8 +325,8 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
             Knowledge Library
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-muted">
-            Private notes, facts, and instructions that your personal AI uses to
-            answer your questions.
+            Add text notes, PDFs, images, or documents. Notes stay private by
+            default unless you toggle them to public.
           </p>
         </div>
 
@@ -266,8 +414,8 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
               Your library is empty
             </p>
             <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-muted">
-              Add a note about yourself, your studies, or your business. Your
-              personal AI will use it immediately.
+              Write a note or upload a PDF, image, or document. Your personal AI
+              will use it immediately.
             </p>
             <button
               type="button"
@@ -296,15 +444,47 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
             <ul className="space-y-3">
               {filteredItems.map((item) => {
                 const words = countWords(item.content);
+                const isItemPublic = Boolean(item.is_public);
+                const itemSource = item.source_type ?? "text";
+
                 return (
                   <li
                     key={item.id}
                     className="group rounded-xl border border-border bg-surface px-6 py-5 transition-colors hover:border-border-strong"
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <h3 className="min-w-0 font-sans text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">
-                        {item.title}
-                      </h3>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                        <h3 className="min-w-0 font-sans text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">
+                          {item.title}
+                        </h3>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleVisibility(item)}
+                          disabled={togglingId === item.id}
+                          title={
+                            isItemPublic
+                              ? "Public: visible to admins. Click to make private."
+                              : "Private: only visible to you. Click to make public."
+                          }
+                          className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors disabled:opacity-60 ${
+                            isItemPublic
+                              ? "border-accent/30 bg-accent-soft text-accent hover:bg-accent/15"
+                              : "border-border bg-paper text-ink-muted hover:border-border-strong hover:text-ink"
+                          }`}
+                        >
+                          {isItemPublic ? (
+                            <Globe className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <Lock className="h-3 w-3" aria-hidden="true" />
+                          )}
+                          {togglingId === item.id
+                            ? "Updating..."
+                            : isItemPublic
+                              ? "Public"
+                              : "Private"}
+                        </button>
+                      </div>
 
                       <div className="flex shrink-0 items-center gap-1">
                         <button
@@ -362,18 +542,37 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
                       <span>
                         {words} {words === 1 ? "word" : "words"}
                       </span>
+                      {itemSource !== "text" && (
+                        <>
+                          <span aria-hidden="true">&middot;</span>
+                          <span className="inline-flex items-center gap-1 text-ink-muted">
+                            {itemSource === "image" ? (
+                              <ImageIcon
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <FileText
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {sourceLabel(itemSource)}
+                            {item.file_name ? ` (${item.file_name})` : ""}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </li>
                 );
               })}
             </ul>
 
-            {/* Quiet add-more affordance for visual balance when library is small */}
             {!query.trim() && items.length <= 2 && (
               <div className="flex flex-col justify-between gap-3 rounded-xl border border-dashed border-border bg-paper/60 px-6 py-4 sm:flex-row sm:items-center">
                 <p className="text-sm text-ink-muted">
-                  Keep building your library with personal details, project
-                  notes, or policies.
+                  Keep building your library with text notes, PDFs, images, or
+                  documents.
                 </p>
                 <button
                   type="button"
@@ -400,7 +599,7 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
             if (e.target === e.currentTarget) closeModal();
           }}
         >
-          <div className="w-full max-w-lg rounded-xl border border-border-strong bg-surface p-6 shadow-lg">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border-strong bg-surface p-6 shadow-lg">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2
@@ -410,8 +609,9 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
                   {editingId ? "Edit knowledge note" : "Add knowledge"}
                 </h2>
                 <p className="mt-1 text-sm text-ink-muted">
-                  Write or paste facts, instructions, personal details, or
-                  business information.
+                  {editingId
+                    ? "Update the title, content, or visibility of this note."
+                    : "Write text directly or upload a PDF, image, or document."}
                 </p>
               </div>
               <button
@@ -424,6 +624,41 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
               </button>
             </div>
 
+            {!editingId && (
+              <div
+                role="tablist"
+                aria-label="Input method"
+                className="mt-4 inline-flex rounded-lg border border-border bg-paper p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={modalTab === "text"}
+                  onClick={() => setModalTab("text")}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                    modalTab === "text"
+                      ? "bg-surface text-ink shadow-xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  Write text
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={modalTab === "upload"}
+                  onClick={() => setModalTab("upload")}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                    modalTab === "upload"
+                      ? "bg-surface text-ink shadow-xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  Upload file
+                </button>
+              </div>
+            )}
+
             {modalError && (
               <div
                 role="alert"
@@ -433,72 +668,153 @@ export function KnowledgeManager({ initialItems }: KnowledgeManagerProps) {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-              <div>
-                <label
-                  htmlFor="note-title"
-                  className="block text-sm font-medium text-ink"
-                >
-                  Title
-                </label>
-                <input
-                  id="note-title"
-                  type="text"
-                  required
-                  autoFocus
-                  maxLength={200}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g., About me, Pricing, Study schedule"
-                  className="mt-1.5 h-9 w-full rounded-lg border border-border-strong bg-surface px-3.5 text-sm text-ink placeholder:text-ink-subtle"
-                />
+            {extractNotice && (
+              <div
+                role="status"
+                className="mt-4 rounded-lg border border-accent/25 bg-accent-soft px-3.5 py-2.5 text-xs text-accent"
+              >
+                {extractNotice}
               </div>
+            )}
 
-              <div>
-                <div className="flex items-center justify-between">
+            {!editingId && modalTab === "upload" ? (
+              <div className="mt-5 space-y-4">
+                <label
+                  htmlFor="knowledge-file-input"
+                  className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-paper px-6 py-10 text-center transition-colors hover:border-accent hover:bg-surface-hover"
+                >
+                  <Upload
+                    className="h-6 w-6 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                  <p className="mt-3 text-sm font-medium text-ink">
+                    {extracting
+                      ? "Extracting readable text..."
+                      : "Click to select a file"}
+                  </p>
+                  <p className="mt-1 text-xs text-ink-subtle">
+                    PDF, Images (PNG, JPG, WEBP), DOCX, TXT, MD, CSV, JSON (max
+                    10 MB)
+                  </p>
+                  <input
+                    ref={fileInputRef}
+                    id="knowledge-file-input"
+                    type="file"
+                    disabled={extracting}
+                    accept=".pdf,.docx,.txt,.md,.markdown,.csv,.json,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
+                    onChange={handleFileSelect}
+                    className="sr-only"
+                  />
+                </label>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={closeModal}
+                    className="inline-flex h-9 items-center rounded-lg border border-border-strong bg-paper px-4 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+                <div>
                   <label
-                    htmlFor="note-content"
+                    htmlFor="note-title"
                     className="block text-sm font-medium text-ink"
                   >
-                    Information
+                    Title
                   </label>
-                  <span className="text-xs text-ink-subtle">
-                    {content.length.toLocaleString()} / 20,000
-                  </span>
+                  <input
+                    id="note-title"
+                    type="text"
+                    required
+                    autoFocus
+                    maxLength={200}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g., About me, Pricing, Study schedule"
+                    className="mt-1.5 h-9 w-full rounded-lg border border-border-strong bg-surface px-3.5 text-sm text-ink placeholder:text-ink-subtle"
+                  />
                 </div>
-                <textarea
-                  id="note-content"
-                  required
-                  rows={8}
-                  maxLength={20000}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="My name is Munira. I am a CSE student. I am interested in software engineering, artificial intelligence, and web development."
-                  className="mt-1.5 w-full resize-y rounded-lg border border-border-strong bg-surface px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-subtle"
-                />
-              </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="inline-flex h-9 items-center rounded-lg border border-border-strong bg-paper px-4 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
-                >
-                  {saving
-                    ? "Saving..."
-                    : editingId
-                      ? "Save changes"
-                      : "Save knowledge"}
-                </button>
-              </div>
-            </form>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="note-content"
+                      className="block text-sm font-medium text-ink"
+                    >
+                      Information
+                    </label>
+                    <span className="text-xs text-ink-subtle">
+                      {content.length.toLocaleString()} / 20,000
+                    </span>
+                  </div>
+                  <textarea
+                    id="note-content"
+                    required
+                    rows={8}
+                    maxLength={20000}
+                    value={content}
+                    onChange={(e) => setContent(e.target.value)}
+                    placeholder="My name is Munira. I am a CSE student. I am interested in software engineering, artificial intelligence, and web development."
+                    className="mt-1.5 w-full resize-y rounded-lg border border-border-strong bg-surface px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-subtle"
+                  />
+                </div>
+
+                {/* Visibility toggle */}
+                <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-paper px-3.5 py-3">
+                  <div>
+                    <p className="text-sm font-medium text-ink">Visibility</p>
+                    <p className="text-xs text-ink-muted">
+                      {isPublic
+                        ? "Public: visible in the admin public knowledge view."
+                        : "Private: only visible to you and your personal AI."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isPublic}
+                    onClick={() => setIsPublic((prev) => !prev)}
+                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+                      isPublic
+                        ? "border-accent/30 bg-accent-soft text-accent"
+                        : "border-border-strong bg-surface text-ink-muted"
+                    }`}
+                  >
+                    {isPublic ? (
+                      <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {isPublic ? "Public" : "Private"}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={closeModal}
+                    className="inline-flex h-9 items-center rounded-lg border border-border-strong bg-paper px-4 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+                  >
+                    {saving
+                      ? "Saving..."
+                      : editingId
+                        ? "Save changes"
+                        : "Save knowledge"}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { generateGroundedReply } from "@/lib/gemini";
+import { generateGroundedReply } from "@/lib/ai/providers";
+import { DEFAULT_MODEL_ID } from "@/lib/ai/models";
 import type { ChatMessage, KnowledgeItem } from "@/types/database";
 
 export async function POST(request: Request) {
@@ -15,7 +16,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = (await request.json()) as { message?: unknown };
+    const body = (await request.json()) as {
+      message?: unknown;
+      modelId?: unknown;
+    };
     const question =
       typeof body.message === "string" ? body.message.trim() : "";
 
@@ -26,7 +30,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Load user's private knowledge, recent conversation, and bot name
+    // Load user's private knowledge, recent conversation, and bot profile
     const [knowledgeRes, historyRes, profileRes] = await Promise.all([
       supabase
         .from("knowledge_items")
@@ -41,7 +45,7 @@ export async function POST(request: Request) {
         .limit(30),
       supabase
         .from("bot_profiles")
-        .select("bot_name")
+        .select("bot_name, selected_model")
         .eq("user_id", user.id)
         .maybeSingle(),
     ]);
@@ -59,6 +63,12 @@ export async function POST(request: Request) {
       "role" | "content"
     >[];
     const botName = profileRes.data?.bot_name ?? "My Personal AI";
+    const requestedModel =
+      typeof body.modelId === "string" && body.modelId.trim()
+        ? body.modelId.trim()
+        : null;
+    const modelId =
+      requestedModel || profileRes.data?.selected_model || DEFAULT_MODEL_ID;
 
     // Persist the user's message first
     const { data: userMessage, error: insertUserError } = await supabase
@@ -86,6 +96,7 @@ export async function POST(request: Request) {
     } else {
       replyText = await generateGroundedReply({
         botName,
+        modelId,
         knowledgeItems,
         history,
         question,

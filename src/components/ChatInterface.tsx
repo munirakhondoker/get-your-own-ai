@@ -10,20 +10,30 @@ import {
 import Link from "next/link";
 import { ArrowUp, Pencil, Trash2 } from "lucide-react";
 import type { ChatMessage } from "@/types/database";
+import type { AvailableAIModel } from "@/lib/ai/models";
 
 interface ChatInterfaceProps {
   initialMessages: ChatMessage[];
   initialBotName: string;
+  initialSelectedModel: string;
+  availableModels: AvailableAIModel[];
   knowledgeCount: number;
 }
+
+const PROVIDER_ORDER = ["gemini", "groq", "openrouter", "zhipu"] as const;
 
 export function ChatInterface({
   initialMessages,
   initialBotName,
+  initialSelectedModel,
+  availableModels,
   knowledgeCount,
 }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [botName, setBotName] = useState(initialBotName);
+  const [selectedModel, setSelectedModel] = useState(initialSelectedModel);
+  const [savingModel, setSavingModel] = useState(false);
+
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(initialBotName);
   const [savingName, setSavingName] = useState(false);
@@ -47,6 +57,30 @@ export function ChatInterface({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [input]);
+
+  async function handleModelChange(nextModelId: string) {
+    const previous = selectedModel;
+    setSelectedModel(nextModelId);
+    setSavingModel(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selectedModel: nextModelId }),
+      });
+      if (!response.ok) {
+        const data = (await response.json()) as { error?: string };
+        setSelectedModel(previous);
+        setError(data.error ?? "Could not switch model.");
+      }
+    } catch {
+      setSelectedModel(previous);
+      setError("Network error while switching model.");
+    } finally {
+      setSavingModel(false);
+    }
+  }
 
   async function handleRename(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -101,7 +135,7 @@ export function ChatInterface({
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: question }),
+        body: JSON.stringify({ message: question, modelId: selectedModel }),
       });
 
       const data = (await response.json()) as {
@@ -184,12 +218,12 @@ export function ChatInterface({
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 aria-label="Assistant name"
-                className="rounded-md border border-border-strong bg-surface px-3 py-1 text-sm text-ink"
+                className="h-8 rounded-md border border-border-strong bg-surface px-3 text-sm text-ink"
               />
               <button
                 type="submit"
                 disabled={savingName}
-                className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+                className="h-8 rounded-md bg-accent px-3 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-60"
               >
                 {savingName ? "Saving..." : "Save"}
               </button>
@@ -199,7 +233,7 @@ export function ChatInterface({
                   setEditingName(false);
                   setNameInput(botName);
                 }}
-                className="rounded-md border border-border bg-surface px-2.5 py-1 text-xs text-ink-muted hover:text-ink"
+                className="h-8 rounded-md border border-border bg-surface px-2.5 text-xs text-ink-muted hover:text-ink"
               >
                 Cancel
               </button>
@@ -222,38 +256,73 @@ export function ChatInterface({
           )}
         </div>
 
-        {messages.length > 0 && (
-          <div className="flex items-center gap-2">
-            {confirmClear ? (
-              <>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Model selector */}
+          <label htmlFor="chat-model-select" className="sr-only">
+            AI Model
+          </label>
+          <select
+            id="chat-model-select"
+            value={selectedModel}
+            disabled={savingModel || sending}
+            onChange={(e) => void handleModelChange(e.target.value)}
+            className="h-8 max-w-[230px] rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:border-ink-subtle/70 disabled:opacity-60"
+          >
+            {PROVIDER_ORDER.map((provider) => {
+              const group = availableModels.filter(
+                (m) => m.provider === provider
+              );
+              if (group.length === 0) return null;
+              return (
+                <optgroup key={provider} label={group[0].providerLabel}>
+                  {group.map((model) => (
+                    <option
+                      key={model.id}
+                      value={model.id}
+                      disabled={!model.available}
+                    >
+                      {model.label}
+                      {!model.available ? " (Add API key)" : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
+          </select>
+
+          {messages.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              {confirmClear ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleClearHistory}
+                    disabled={clearing}
+                    className="h-8 rounded-lg bg-danger px-3 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                  >
+                    {clearing ? "Clearing..." : "Confirm clear"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="h-8 rounded-lg border border-border bg-surface px-2.5 text-xs text-ink-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  onClick={handleClearHistory}
-                  disabled={clearing}
-                  className="rounded-md bg-danger px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                  onClick={() => setConfirmClear(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-muted transition-colors hover:border-border-strong hover:text-danger"
                 >
-                  {clearing ? "Clearing..." : "Confirm clear"}
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Clear history
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmClear(false)}
-                  className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-ink-muted hover:text-ink"
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmClear(true)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:border-border-strong hover:text-danger"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Clear history
-              </button>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Notices & errors */}

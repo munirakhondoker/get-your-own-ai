@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { DEFAULT_MODEL_ID, getAvailableModels } from "@/lib/ai/models";
 
 export async function GET() {
   try {
@@ -36,6 +37,8 @@ export async function GET() {
     return NextResponse.json({
       messages: messagesRes.data ?? [],
       botName: profileRes.data?.bot_name ?? "My Personal AI",
+      selectedModel: profileRes.data?.selected_model ?? DEFAULT_MODEL_ID,
+      availableModels: getAvailableModels(),
     });
   } catch (err) {
     return NextResponse.json(

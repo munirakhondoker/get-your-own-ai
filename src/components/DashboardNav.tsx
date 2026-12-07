@@ -9,25 +9,34 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Shield,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 interface DashboardNavProps {
   userEmail: string;
+  isAdmin?: boolean;
 }
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutGrid },
   { href: "/dashboard/knowledge", label: "Knowledge", icon: BookOpen },
   { href: "/dashboard/chat", label: "Personal AI", icon: MessageSquare },
 ];
 
-export function DashboardNav({ userEmail }: DashboardNavProps) {
+export function DashboardNav({ userEmail, isAdmin = false }: DashboardNavProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const navItems = isAdmin
+    ? [
+        ...BASE_NAV_ITEMS,
+        { href: "/dashboard/admin", label: "Admin", icon: Shield },
+      ]
+    : BASE_NAV_ITEMS;
 
   const userInitial = (userEmail.trim()[0] ?? "U").toUpperCase();
 
@@ -80,7 +89,7 @@ export function DashboardNav({ userEmail }: DashboardNavProps) {
       {mobileOpen && (
         <div className="border-b border-border bg-surface px-4 py-3.5 md:hidden">
           <nav aria-label="Dashboard navigation" className="space-y-1">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
               const isActive =
                 item.href === "/dashboard"
@@ -164,7 +173,7 @@ export function DashboardNav({ userEmail }: DashboardNavProps) {
             aria-label="Dashboard navigation"
             className="mt-2 space-y-1"
           >
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
               const isActive =
                 item.href === "/dashboard"
