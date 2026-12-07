@@ -300,7 +300,7 @@ export function FloatingChatWidget() {
           <div className="shrink-0 border-t border-border bg-surface p-3">
             <form
               onSubmit={handleSubmit}
-              className="rounded-xl border border-border-strong bg-paper px-3 pb-2 pt-2.5 focus-within:border-accent"
+              className="rounded-xl border border-border-strong bg-paper px-3 pb-2 pt-2.5 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15"
             >
               <label htmlFor="floating-chat-input" className="sr-only">
                 Message {botName}
@@ -313,7 +313,7 @@ export function FloatingChatWidget() {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={`Message ${botName}...`}
-                className="max-h-28 w-full resize-none bg-transparent text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none"
+                className="chat-composer-input max-h-28 w-full resize-none border-0 bg-transparent text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none"
               />
               <div className="mt-1.5 flex items-center justify-end gap-1.5">
                 <ModelSelect

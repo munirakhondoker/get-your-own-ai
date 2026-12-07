@@ -378,7 +378,7 @@ export function ChatInterface({
       <div className="shrink-0 pt-2">
         <form
           onSubmit={handleFormSubmit}
-          className="mx-auto max-w-3xl rounded-2xl border border-border-strong bg-surface px-4 pb-2.5 pt-3 shadow-xs transition-colors focus-within:border-accent"
+          className="mx-auto max-w-3xl rounded-2xl border border-border-strong bg-surface px-4 pb-2.5 pt-3 shadow-xs transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15"
         >
           <label htmlFor="chat-input" className="sr-only">
             Ask your personal AI
@@ -392,7 +392,7 @@ export function ChatInterface({
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={`Message ${botName}...`}
-            className="max-h-40 w-full resize-none bg-transparent text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
+            className="chat-composer-input max-h-40 w-full resize-none border-0 bg-transparent text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
           />
 
           <div className="mt-2 flex items-center justify-end gap-2">
