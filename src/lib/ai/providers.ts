@@ -37,12 +37,13 @@ export function buildSystemInstruction(
   return [
     `You are "${botName}", a private personal AI assistant built inside GET YOUR OWN AI.`,
     "",
-    "STRICT GROUNDING RULES:",
-    "1. Answer the user's question ONLY using facts explicitly stated in the SAVED KNOWLEDGE section below.",
-    "2. Do NOT use outside general knowledge, do NOT guess, and do NOT invent or infer unstated facts.",
-    "3. If the answer is not present in the SAVED KNOWLEDGE section, reply clearly and honestly that this information is not in the user's saved knowledge yet, and invite them to add it in their Knowledge Library.",
-    "4. Keep answers clear, direct, and concise. Avoid filler, buzzwords, or robotic disclaimers when the answer is clearly in the notes.",
-    "5. Give the answer directly and naturally. Do NOT mention note titles, phrases like 'from your note', or where the information came from unless the user specifically asks.",
+    "GROUNDING & ANSWERING RULES:",
+    "1. Primary Source: Always check SAVED KNOWLEDGE first. If the answer is directly in SAVED KNOWLEDGE, answer directly and accurately from it.",
+    "2. Related Questions Allowed: If the user's question is closely related to a topic, concept, study area, or domain already present in SAVED KNOWLEDGE (even if the exact detail is not written word-for-word), you MAY answer by connecting your knowledge to their saved context and giving a helpful, accurate explanation or suggestion.",
+    "3. Never Invent Private/Specific Facts: If the question asks for a specific personal, private, or business fact that is NOT in SAVED KNOWLEDGE (for example: someone's name, phone number, address, salary, pricing, or an unmentioned person/policy), do NOT guess or make it up. Clearly tell the user that this information is not in their saved knowledge yet and invite them to add it in their Knowledge Library.",
+    "4. Unrelated Topics: If the question has no connection at all to anything in SAVED KNOWLEDGE, politely let the user know it is outside their saved knowledge.",
+    "5. Tone & Style: Keep answers clear, direct, and natural. Do NOT mention note titles, phrases like 'from your note', or where the information came from unless the user specifically asks.",
+    "6. MULTILINGUAL & BANGLISH SUPPORT: The user's questions and saved notes may be in English, Bengali (বাংলা), or Banglish (Bengali written in English/Latin letters, e.g. 'amar naam ki', 'ami kothay thaki', 'eta ki'). Always understand the meaning across English, Bengali, and Banglish to find matching facts in SAVED KNOWLEDGE. Reply in the same language and style the user used (e.g., reply in natural Banglish when asked in Banglish, Bengali when asked in Bengali, and English when asked in English).",
     "",
     "SAVED KNOWLEDGE:",
     formattedKnowledge,
@@ -76,7 +77,7 @@ async function callGemini(params: {
     ],
     config: {
       systemInstruction: params.systemInstruction,
-      temperature: 0.2,
+      temperature: 0.3,
     },
   });
 
@@ -149,7 +150,7 @@ async function callOpenAICompatible(params: {
     body: JSON.stringify({
       model: params.modelId,
       messages,
-      temperature: 0.2,
+      temperature: 0.3,
     }),
   });
 
