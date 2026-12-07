@@ -9,6 +9,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { ArrowUp, Pencil, Trash2 } from "lucide-react";
+import { ModelSelect } from "@/components/ModelSelect";
 import type { ChatMessage } from "@/types/database";
 import type { AvailableAIModel } from "@/lib/ai/models";
 
@@ -19,8 +20,6 @@ interface ChatInterfaceProps {
   availableModels: AvailableAIModel[];
   knowledgeCount: number;
 }
-
-const PROVIDER_ORDER = ["gemini", "groq", "openrouter", "zhipu"] as const;
 
 export function ChatInterface({
   initialMessages,
@@ -256,73 +255,38 @@ export function ChatInterface({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Model selector */}
-          <label htmlFor="chat-model-select" className="sr-only">
-            AI Model
-          </label>
-          <select
-            id="chat-model-select"
-            value={selectedModel}
-            disabled={savingModel || sending}
-            onChange={(e) => void handleModelChange(e.target.value)}
-            className="h-8 max-w-[230px] rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:border-ink-subtle/70 disabled:opacity-60"
-          >
-            {PROVIDER_ORDER.map((provider) => {
-              const group = availableModels.filter(
-                (m) => m.provider === provider
-              );
-              if (group.length === 0) return null;
-              return (
-                <optgroup key={provider} label={group[0].providerLabel}>
-                  {group.map((model) => (
-                    <option
-                      key={model.id}
-                      value={model.id}
-                      disabled={!model.available}
-                    >
-                      {model.label}
-                      {!model.available ? " (Add API key)" : ""}
-                    </option>
-                  ))}
-                </optgroup>
-              );
-            })}
-          </select>
-
-          {messages.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              {confirmClear ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleClearHistory}
-                    disabled={clearing}
-                    className="h-8 rounded-lg bg-danger px-3 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
-                  >
-                    {clearing ? "Clearing..." : "Confirm clear"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClear(false)}
-                    className="h-8 rounded-lg border border-border bg-surface px-2.5 text-xs text-ink-muted hover:text-ink"
-                  >
-                    Cancel
-                  </button>
-                </>
-              ) : (
+        {messages.length > 0 && (
+          <div className="flex items-center gap-1.5">
+            {confirmClear ? (
+              <>
                 <button
                   type="button"
-                  onClick={() => setConfirmClear(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-muted transition-colors hover:border-border-strong hover:text-danger"
+                  onClick={handleClearHistory}
+                  disabled={clearing}
+                  className="h-8 rounded-lg bg-danger px-3 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
                 >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Clear history
+                  {clearing ? "Clearing..." : "Confirm clear"}
                 </button>
-              )}
-            </div>
-          )}
-        </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="h-8 rounded-lg border border-border bg-surface px-2.5 text-xs text-ink-muted hover:text-ink"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-muted transition-colors hover:border-border-strong hover:text-danger"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Clear history
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Notices & errors */}
@@ -410,11 +374,11 @@ export function ChatInterface({
         )}
       </div>
 
-      {/* Bottom pinned ChatGPT-style composer */}
+      {/* Bottom pinned Gemini-style composer */}
       <div className="shrink-0 pt-2">
         <form
           onSubmit={handleFormSubmit}
-          className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-border-strong bg-surface px-4 py-2.5 shadow-xs transition-colors focus-within:border-accent"
+          className="mx-auto max-w-3xl rounded-2xl border border-border-strong bg-surface px-4 pb-2.5 pt-3 shadow-xs transition-colors focus-within:border-accent"
         >
           <label htmlFor="chat-input" className="sr-only">
             Ask your personal AI
@@ -428,16 +392,26 @@ export function ChatInterface({
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={`Message ${botName}...`}
-            className="max-h-40 flex-1 resize-none bg-transparent py-1.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
+            className="max-h-40 w-full resize-none bg-transparent text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
           />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            aria-label="Send message"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-paper"
-          >
-            <ArrowUp className="h-4 w-4" aria-hidden="true" />
-          </button>
+
+          <div className="mt-2 flex items-center justify-end gap-2">
+            <ModelSelect
+              id="chat-model-select"
+              value={selectedModel}
+              models={availableModels}
+              disabled={savingModel || sending}
+              onChange={(modelId) => void handleModelChange(modelId)}
+            />
+            <button
+              type="submit"
+              disabled={sending || !input.trim()}
+              aria-label="Send message"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-paper"
+            >
+              <ArrowUp className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </form>
       </div>
     </div>

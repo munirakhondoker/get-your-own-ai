@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUp, Maximize2, MessageSquare, X } from "lucide-react";
+import { ModelSelect } from "@/components/ModelSelect";
 import type { ChatMessage } from "@/types/database";
 import type { AvailableAIModel } from "@/lib/ai/models";
 
@@ -23,6 +24,7 @@ export function FloatingChatWidget() {
   const [availableModels, setAvailableModels] = useState<AvailableAIModel[]>(
     []
   );
+  const [savingModel, setSavingModel] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -82,6 +84,30 @@ export function FloatingChatWidget() {
 
   if (!shouldShow) {
     return null;
+  }
+
+  async function handleModelChange(nextModelId: string) {
+    const previous = selectedModel;
+    setSelectedModel(nextModelId);
+    setSavingModel(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selectedModel: nextModelId }),
+      });
+      if (!response.ok) {
+        const data = (await response.json()) as { error?: string };
+        setSelectedModel(previous);
+        setError(data.error ?? "Could not switch model.");
+      }
+    } catch {
+      setSelectedModel(previous);
+      setError("Network error while switching model.");
+    } finally {
+      setSavingModel(false);
+    }
   }
 
   async function sendQuestion() {
@@ -170,17 +196,9 @@ export function FloatingChatWidget() {
               >
                 {botInitial}
               </div>
-              <div className="min-w-0">
-                <p className="truncate font-editorial text-base font-medium leading-tight text-ink">
-                  {botName}
-                </p>
-                {availableModels.length > 0 && (
-                  <p className="truncate text-[11px] text-ink-subtle">
-                    {availableModels.find((m) => m.id === selectedModel)?.label ??
-                      selectedModel}
-                  </p>
-                )}
-              </div>
+              <p className="truncate font-editorial text-base font-medium leading-tight text-ink">
+                {botName}
+              </p>
             </div>
 
             <div className="flex items-center gap-1">
@@ -282,7 +300,7 @@ export function FloatingChatWidget() {
           <div className="shrink-0 border-t border-border bg-surface p-3">
             <form
               onSubmit={handleSubmit}
-              className="flex items-end gap-2 rounded-xl border border-border-strong bg-paper px-3 py-2 focus-within:border-accent"
+              className="rounded-xl border border-border-strong bg-paper px-3 pb-2 pt-2.5 focus-within:border-accent"
             >
               <label htmlFor="floating-chat-input" className="sr-only">
                 Message {botName}
@@ -295,16 +313,26 @@ export function FloatingChatWidget() {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={`Message ${botName}...`}
-                className="max-h-28 flex-1 resize-none bg-transparent py-1 text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none"
+                className="max-h-28 w-full resize-none bg-transparent text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none"
               />
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                aria-label="Send message"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-paper"
-              >
-                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+              <div className="mt-1.5 flex items-center justify-end gap-1.5">
+                <ModelSelect
+                  id="floating-chat-model-select"
+                  value={selectedModel}
+                  models={availableModels}
+                  disabled={savingModel || sending}
+                  compact
+                  onChange={(modelId) => void handleModelChange(modelId)}
+                />
+                <button
+                  type="submit"
+                  disabled={sending || !input.trim()}
+                  aria-label="Send message"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-paper"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
             </form>
           </div>
         </section>
